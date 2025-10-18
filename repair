@@ -1,2 +1,99 @@
 node -v
 npm -v
+mkdir handyreparatur-manager
+cd handyreparatur-manager
+mkdir backend
+cd backend
+npm init -y
+npm install express sqlite3 cors
+const express = require("express");
+const sqlite3 = require("sqlite3").verbose();
+const cors = require("cors");
+const app = express();
+const port = 4000;
+
+app.use(cors());
+app.use(express.json());
+
+// Datenbank erstellen
+const db = new sqlite3.Database("./repair.db");
+
+// Tabelle erstellen, falls nicht vorhanden
+db.run(`CREATE TABLE IF NOT EXISTS reparaturen (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kunde TEXT,
+  modell TEXT,
+  fehler TEXT,
+  status TEXT,
+  datum TEXT
+)`);
+
+// Alle Reparaturen abrufen
+app.get("/api/reparaturen", (req, res) => {
+  db.all("SELECT * FROM reparaturen", [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+// Neue Reparatur hinzufügen
+app.post("/api/reparaturen", (req, res) => {
+  const { kunde, modell, fehler, status, datum } = req.body;
+  db.run(
+    "INSERT INTO reparaturen (kunde, modell, fehler, status, datum) VALUES (?, ?, ?, ?, ?)",
+    [kunde, modell, fehler, status, datum],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    }
+  );
+});
+
+app.listen(port, () => console.log(`✅ Backend läuft auf http://localhost:${port}`));
+node server.js
+import { useState, useEffect } from "react";
+import axios from "axios";
+
+export default function App() {
+  const [reps, setReps] = useState([]);
+  const [form, setForm] = useState({ kunde: "", modell: "", fehler: "", status: "Offen", datum: "" });
+
+  useEffect(() => {
+    axios.get("http://localhost:4000/api/reparaturen").then(res => setReps(res.data));
+  }, []);
+
+  const addRepair = async () => {
+    await axios.post("http://localhost:4000/api/reparaturen", form);
+    const res = await axios.get("http://localhost:4000/api/reparaturen");
+    setReps(res.data);
+    setForm({ kunde: "", modell: "", fehler: "", status: "Offen", datum: "" });
+  };
+
+  return (
+    <div style={{ padding: "20px", fontFamily: "sans-serif" }}>
+      <h1>📱 Handyreparatur Manager</h1>
+
+      <h3>Neue Reparatur</h3>
+      <input placeholder="Kunde" value={form.kunde} onChange={e => setForm({...form, kunde: e.target.value})} />
+      <input placeholder="Modell" value={form.modell} onChange={e => setForm({...form, modell: e.target.value})} />
+      <input placeholder="Fehlerbeschreibung" value={form.fehler} onChange={e => setForm({...form, fehler: e.target.value})} />
+      <input placeholder="Datum" type="date" value={form.datum} onChange={e => setForm({...form, datum: e.target.value})} />
+      <button onClick={addRepair}>Speichern</button>
+
+      <h3>Reparaturen</h3>
+      <table border="1" cellPadding="5">
+        <thead>
+          <tr><th>ID</th><th>Kunde</th><th>Modell</th><th>Fehler</th><th>Status</th><th>Datum</th></tr>
+        </thead>
+        <tbody>
+          {reps.map(r => (
+            <tr key={r.id}>
+              <td>{r.id}</td><td>{r.kunde}</td><td>{r.modell}</td><td>{r.fehler}</td><td>{r.status}</td><td>{r.datum}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+npm run dev
